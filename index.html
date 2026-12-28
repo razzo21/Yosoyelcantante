@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gira Mundial</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+body{margin:0;background:#1b0b3a;color:#fff;font:600 18px system-ui,sans-serif;text-align:center}
+h1{font-size:clamp(32px,6vw,72px);margin:12px;color:#ffd23f}
+button,input{font:inherit;font-size:22px;padding:14px 24px;margin:8px;border-radius:40px;border:0}
+button{background:#ff3d8b;color:#fff}
+canvas{width:96vw;max-height:60vh;background:#0d0420;border-radius:16px}
+#qr{display:inline-block;background:#fff;padding:10px}
+#luz{font-size:80px}
+</style></head><body><div id="app"></div>
+<script>
+const $=id=>document.getElementById(id), app=$('app');
+const sala=new URLSearchParams(location.search).get('sala');
+const PRE='giramundial-';
+// nombre del lugar, público, segundos por nota
+const NIVELES=[['El bar del barrio',100,1.1],['Teatro del centro',1000,1],['Plaza principal',2000,.9],['Coliseo',5000,.8],['Arena',10000,.75],['Estadio',50000,.7],['Gira mundial',100000,.65]];
+const MELODIAS=[[0,2,4,5,7,7,4,0,2,4,2,0],[7,7,9,7,4,4,5,4,2,2,4,0],[0,4,7,4,5,9,7,4,2,5,4,0]];
+sala?celular():tele();
+
+function tele(){
+ const code=Math.random().toString(36).slice(2,6).toUpperCase();
+ const url=location.href.split('?')[0]+'?sala='+code;
+ app.innerHTML=`<h1>Gira Mundial</h1><div id="lobby"><p>Escanea con tu celular (hasta 4 cantantes)</p><div id="qr"></div><p>Sala ${code}</p></div><h2 id="info">Conectando…</h2><canvas id="c" width="1280" height="560"></canvas><br><button id="go">Empezar concierto</button>`;
+ new QRCode($('qr'),{text:url,width:200,height:200});
+ const J=[];let turno=0,show=null,ac,voz=0,ultimo=0;
+ const peer=new Peer(PRE+code);
+ peer.on('open',()=>$('info').textContent='Esperando artistas…');
+ peer.on('error',e=>$('info').textContent='Error de conexión: '+e.type+'. Recarga la página.');
+ peer.on('connection',con=>{
+  let yo;
+  con.on('data',d=>{
+   if(d.nombre&&!yo){
+    if(J.length>=4)return con.send({msg:'La sala está llena'});
+    yo={nombre:d.nombre.slice(0,14),nivel:0,fans:0,plata:0,con};J.push(yo);lista();
+   } else if(show&&yo===show.j){voz=d.p;ultimo=Date.now();}
+  });
+  con.on('close',()=>{const i=J.indexOf(yo);if(i<0)return;J.splice(i,1);if(show&&show.j===yo)show=null;lista();});
+ });
+ function lista(){$('info').textContent=J.map(j=>`🎤 ${j.nombre}: ${j.fans} fans, $${j.plata}`).join('   ')||'Esperando artistas…';}
+ function nota(semi,dur,vol=.12,tipo='triangle'){
+  const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;
+  o.type=tipo;o.frequency.value=261.63*2**(semi/12);
+  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  o.connect(g).connect(ac.destination);o.start(t);o.stop(t+dur);
+ }
+ function ruido(dur,vol){
+  const b=ac.createBuffer(1,ac.sampleRate*dur,ac.sampleRate),a=b.getChannelData(0);
+  for(let i=0;i<a.length;i++)a[i]=(Math.random()*2-1)*Math.sin(Math.PI*i/a.length)*vol;
+  const s=ac.createBufferSource();s.buffer=b;s.connect(ac.destination);s.start();
+ }
+ $('go').onclick=()=>{
+  if(show||!J.length)return;
+  ac=ac||new AudioContext();ac.resume();
+  const j=J[turno++%J.length], n=NIVELES[j.nivel];
+  const m=MELODIAS[Math.floor(Math.random()*3)];
+  show={j,n,notas:m.concat(m),i:-1,t0:performance.now()+3000,ok:0,total:0,animo:50,
+   evento:['luz','oro','fan'][Math.floor(Math.random()*3)]};
+  $('lobby').hidden=true;$('go').hidden=true;
+  j.con.send({msg:'¡Es tu turno! Canta "la la la"',vibra:1});
+  ruido(2.5,.15);requestAnimationFrame(loop);
+ };
+ const c=$('c'),x=c.getContext('2d');
+ function txt(s,px,py,t=40,col='#fff'){x.fillStyle=col;x.font=`700 ${t}px system-ui`;x.textAlign='center';x.fillText(s,px,py);}
+ function loop(ahora){
+  if(!show){$('go').hidden=false;$('lobby').hidden=false;return;}
+  const s=show,[lugar,gente,dur]=s.n;
+  const t=(ahora-s.t0)/1000, i=Math.floor(t/dur);
+  if(i>=s.notas.length)return fin();
+  const especial=i>=10&&i<16?s.evento:'';
+  if(i>s.i&&i>=0){s.i=i;if(especial!=='luz'){nota(s.notas[i],dur);if(i%2==0)nota(s.notas[i]-24,dur,.2,'sine');}}
+  x.clearRect(0,0,1280,560);
+  // luces y público
+  if(especial!=='luz')for(let k=0;k<5;k++){x.fillStyle=`hsla(${k*70+ahora/20},90%,60%,.12)`;x.beginPath();x.moveTo(k*300,0);x.lineTo(k*300+Math.sin(ahora/600+k)*200-100,560);x.lineTo(k*300+Math.sin(ahora/600+k)*200+100,560);x.fill();}
+  const cabezas=Math.min(160,40+s.j.nivel*20);
+  for(let k=0;k<cabezas;k++){const salto=s.animo>60?Math.abs(Math.sin(ahora/150+k))*14:0;x.fillStyle=especial==='luz'&&k%3==0?'#ffd23f':'#3a2470';x.beginPath();x.arc((k*97)%1280,480+(k%4)*22-salto,13,0,7);x.fill();}
+  txt(`${lugar}: ${gente.toLocaleString('es')} personas`,640,45,34,'#ffd23f');
+  if(t<0){txt(`${s.j.nombre} sale en ${Math.ceil(-t)}`,640,280,70);return requestAnimationFrame(loop);}
+  // notas y voz
+  const Y=semi=>400-semi*26;
+  s.notas.forEach((v,k)=>{const px=300+(k*dur-t)*220;if(px>-200&&px<1300){x.fillStyle=k>=10&&k<16&&s.evento==='oro'?'#ffd23f':'#43e0ff';x.fillRect(px,Y(v)-10,dur*220-8,20);}});
+  const canta=voz&&Date.now()-ultimo<400;
+  let d=9;
+  if(canta){d=((voz-s.notas[i])%12+18)%12-6;txt('🎤',300,Y(s.notas[i]+d)+15,46);}
+  const bien=Math.abs(d)<=1.5, peso=especial==='oro'?3:1;
+  s.total+=peso;if(bien)s.ok+=peso;
+  s.animo=Math.max(0,Math.min(100,s.animo+(bien?.35:-.15)));
+  if(especial==='luz')txt('¡Se fue la luz! Sigue a capela',640,110,44);
+  if(especial==='oro')txt('¡Notas de oro: valen triple!',640,110,44,'#ffd23f');
+  if(especial==='fan')txt('¡Un fan se subió al escenario! No pares 🏃',640,110,44);
+  txt(canta&&Math.abs(d)>4?'🍅 ¡Gallo!':s.animo>70?'🔥 ¡Otra, otra!':s.animo<30?'😴 El público bosteza':'👏',640,165,36);
+  x.fillStyle='#fff3';x.fillRect(40,70,300,18);x.fillStyle='#ff3d8b';x.fillRect(40,70,s.animo*3,18);
+  requestAnimationFrame(loop);
+ }
+ function fin(){
+  const s=show,j=s.j,pts=Math.round(100*s.ok/s.total),gana=pts>=40;show=null;
+  const fans=Math.round(s.n[1]*pts/100);j.fans+=fans;j.plata+=fans*10;
+  if(gana&&j.nivel<NIVELES.length-1)j.nivel++;
+  x.clearRect(0,0,1280,560);
+  txt(`${j.nombre}: ${pts} puntos`,640,200,70,'#ffd23f');
+  txt(`+${fans} fans y $${fans*10}`,640,290);
+  txt(gana?'📰 «¡Noche histórica!» Próximo: '+NIVELES[j.nivel][0]:'📰 «Noche difícil». Repite este escenario',640,370,36);
+  if(gana)ruido(4,.3);else nota(-12,1.5,.3,'sawtooth');
+  j.con.send({msg:`${pts} puntos. ${gana?'¡Subiste de nivel!':'Inténtalo otra vez'}`,vibra:1});
+  lista();$('go').hidden=false;$('go').textContent='Siguiente cantante';
+ }
+}
+
+function celular(){
+ app.innerHTML=`<h1>Gira Mundial</h1><input id="n" maxlength="14" placeholder="Tu nombre artístico"><br><button id="e">Entrar y activar micrófono</button><h2 id="m"></h2><div id="luz">🎤</div>`;
+ const di=s=>$('m').textContent=s;
+ $('e').onclick=async()=>{
+  const nombre=$('n').value.trim();if(!nombre)return di('Escribe tu nombre');
+  const ac=new AudioContext();let stream;
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});}
+  catch(e){return di('Debes permitir el micrófono');}
+  $('e').hidden=$('n').hidden=true;di('Conectando…');
+  navigator.wakeLock?.request('screen').catch(()=>{});
+  const an=ac.createAnalyser();an.fftSize=2048;ac.createMediaStreamSource(stream).connect(an);
+  const buf=new Float32Array(2048),peer=new Peer();
+  peer.on('error',()=>di('No encontré la tele. Recarga y vuelve a escanear.'));
+  peer.on('open',()=>{
+   const con=peer.connect(PRE+sala);
+   con.on('open',()=>{con.send({nombre});di('Listo, '+nombre+'. Mira la tele');
+    setInterval(()=>{an.getFloatTimeDomainData(buf);const f=tono(buf,ac.sampleRate);const p=f?12*Math.log2(f/261.63):0;con.send({p:f?p||.01:0});$('luz').style.transform=`scale(${f?1.5:1})`;},100);});
+   con.on('data',d=>{di(d.msg);if(d.vibra)navigator.vibrate?.(300);});
+   con.on('close',()=>di('Se cerró la sala'));
+  });
+ };
+}
+// detección de tono por autocorrelación
+function tono(b,sr){
+ let e=0;for(const v of b)e+=v*v;
+ if(Math.sqrt(e/b.length)<.015)return 0;
+ const min=Math.floor(sr/900),max=Math.floor(sr/80),r=[];let mejor=0;
+ for(let l=min;l<=max;l++){let s=0,a=0;for(let i=0;i<1024;i++){s+=b[i]*b[i+l];a+=b[i]*b[i]+b[i+l]*b[i+l];}r[l]=2*s/a;if(r[l]>mejor)mejor=r[l];}
+ if(mejor<.6)return 0;
+ let l=min;while(l<max&&r[l]<mejor*.9)l++;
+ while(l<max&&r[l+1]>r[l])l++;
+ return sr/l;
+}
+</script></body></html>

@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gira Mundial</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+body{margin:0;background:#1b0b3a;color:#fff;font:600 18px system-ui,sans-serif;text-align:center}
+h1{font-size:24px;margin:2px;color:#ffd23f}
+button,input,a{font:inherit;font-size:20px;padding:12px 22px;margin:6px;border-radius:40px;border:0;color:#000}
+input{width:75%;background:#fff}
+button,a{background:#ff3d8b;color:#fff;display:inline-block;text-decoration:none}
+#c{display:block;margin:0 auto;width:96vw;height:44vh;object-fit:contain;background:#0d0420;border-radius:16px}
+#yt{width:58vw;height:40vh;border:0}
+#top{display:flex;align-items:center;justify-content:center;gap:16px;height:42vh}
+#info{font-size:18px;margin:4px}
+#qr{display:inline-block;background:#fff;padding:10px}
+#manos{width:80%;height:130px;font-size:32px}
+[hidden]{display:none!important}
+</style></head><body><div id="app"></div>
+<script>
+const $=id=>document.getElementById(id), app=$('app');
+const sala=new URLSearchParams(location.search).get('sala');
+const PRE='giramundial-';
+const NIVELES=[['El bar del barrio',100],['Teatro del centro',1000],['Plaza principal',2000],['Coliseo',5000],['Arena',10000],['Estadio',50000],['Gira mundial',100000]];
+const RETOS={canta:'🎤 ¡Canta duro!',grito:'📣 ¡Grita con el público!',manos:'🙌 ¡Toca MANOS ARRIBA sin parar!',silencio:'🤫 ¡Silencio, que cante el público!'};
+sala?celular():tele();
+
+function tele(){
+ const code=Math.random().toString(36).slice(2,6).toUpperCase();
+ app.innerHTML=`<h1>Gira Mundial</h1><div id="top"><div id="lobby"><div id="qr"></div><p style="margin:2px">Sala ${code}</p></div><div id="video" hidden><div id="yt"></div></div><div style="max-width:32vw"><h2 id="info">Conectando…</h2><button id="go">Empezar concierto</button></div></div><canvas id="c" width="1280" height="480"></canvas>`;
+ new QRCode($('qr'),{text:location.href.split('?')[0]+'?sala='+code,width:150,height:150});
+ const J=[];let turno=0,show=null,player,listo=false;
+ window.onYouTubeIframeAPIReady=()=>player=new YT.Player('yt',{playerVars:{playsinline:1},events:{onReady:()=>listo=true,
+  onError:()=>{show=null;volver();$('info').textContent='Ese video no se puede poner aquí. Envía otro enlace.';},
+  onStateChange:e=>{if(e.data===0&&show)fin();}}});
+ const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';document.body.append(s);
+ const peer=new Peer(PRE+code);
+ peer.on('open',()=>$('info').textContent='Esperando artistas…');
+ peer.on('error',e=>$('info').textContent='Error: '+e.type+'. Recarga la página.');
+ peer.on('connection',con=>{
+  let yo;
+  con.on('data',d=>{
+   if(d.nombre&&!yo){
+    if(J.length>=4)return con.send({msg:'La sala está llena'});
+    yo={nombre:d.nombre.slice(0,14),nivel:0,fans:0,plata:0,video:'',v:0,toque:0,visto:0,con};J.push(yo);lista();
+   }else if(!yo)return;
+   else if(d.video){yo.video=d.video;lista();}
+   else if(d.toque)yo.toque=Date.now();
+   else{yo.v=d.v;yo.visto=Date.now();}
+  });
+  con.on('close',()=>{const i=J.indexOf(yo);if(i<0)return;J.splice(i,1);if(show&&show.j===yo){show=null;player.stopVideo();volver();}lista();});
+ });
+ function lista(){$('info').textContent=J.map(j=>`${j.video?'🎵':'⏳'} ${j.nombre}: ${j.fans} fans, $${j.plata}`).join('   ')||'Esperando artistas…';}
+ function volver(){$('video').hidden=true;$('lobby').hidden=false;$('go').hidden=false;}
+ $('go').onclick=()=>{
+  if(show)return;
+  if(!listo)return $('info').textContent='Cargando YouTube, intenta de nuevo';
+  let j;for(let k=0;k<J.length&&!j;k++){const p=J[turno++%J.length];if(p.video)j=p;}
+  if(!j)return $('info').textContent='Falta que alguien envíe su canción desde el celular';
+  $('video').hidden=false;$('lobby').hidden=true;$('go').hidden=true;
+  player.unMute();player.setVolume(100);player.loadVideoById(j.video);
+  show={j,t:0,antes:performance.now(),ok:0,total:0,animo:50,reto:'canta',cambio:12};
+  j.con.send({msg:'¡Es tu turno!',vibra:1});
+ };
+ const c=$('c'),x=c.getContext('2d');
+ function txt(t,px,py,tam=40,col='#fff'){x.fillStyle=col;x.font=`700 ${tam}px system-ui`;x.textAlign='center';x.fillText(t,px,py);}
+ function circulo(px,py,r,col){x.fillStyle=col;x.beginPath();x.arc(px,py,r,0,7);x.fill();}
+ function persona(px,py,r,col,ahora,k,activo){
+  const salto=activo?Math.abs(Math.sin(ahora/170+k))*12:0;py-=salto;
+  x.strokeStyle=col;x.lineWidth=r/2;x.lineCap='round';
+  const brazo=activo?-r*1.6-Math.sin(ahora/200+k)*8:r*1.8;
+  x.beginPath();x.moveTo(px-r*1.5,py+brazo);x.lineTo(px,py+r*1.4);x.lineTo(px+r*1.5,py+brazo);x.moveTo(px,py+r);x.lineTo(px,py+r*3);x.stroke();
+  circulo(px,py,r,['#f1c9a5','#c68642','#8d5524','#e0ac69'][k%4]);
+  circulo(px-r/3,py-r/5,r/8,'#000');circulo(px+r/3,py-r/5,r/8,'#000');
+  circulo(px,py+r/2.5,activo?r/6+Math.abs(Math.sin(ahora/110+k*2))*r/4:r/10,'#4a0d1f');
+  if(activo&&k%9===0)circulo(px+r*1.5,py+brazo-6,5,'#fff');
+ }
+ function dibujar(ahora){
+  requestAnimationFrame(dibujar);
+  const sh=show,j=sh?sh.j:J[0],animo=sh?sh.animo:50;
+  x.clearRect(0,0,1280,480);
+  for(let k=0;k<5;k++){x.fillStyle=`hsla(${k*70+ahora/20},90%,60%,.14)`;x.beginPath();x.moveTo(k*320,0);const p=k*320+Math.sin(ahora/600+k)*200;x.lineTo(p-90,260);x.lineTo(p+90,260);x.fill();}
+  x.fillStyle='#3a2470';x.fillRect(240,235,800,18);
+  persona(640,150,28,'#ff3d8b',ahora,1,!!sh);
+  persona(420,170,20,'#43e0ff',ahora,2,!!sh);txt('🎸',440,230,45);
+  persona(860,170,20,'#43e0ff',ahora,3,!!sh);txt('🥁',860,240,55);
+  const total=Math.min(90,36+(j?j.nivel*12:0));
+  for(let k=0;k<total;k++){const fila=k%3;persona((k*(1280/total)*7)%1240+20,315+fila*55,13+fila*2,`hsl(${k*47},70%,60%)`,ahora,k,animo>35&&(!!sh||k%4===0));}
+  if(!sh)return;
+  const dt=Math.min(.1,(ahora-sh.antes)/1000);sh.antes=ahora;
+  const [lugar,gente]=NIVELES[sh.j.nivel];
+  txt(`${lugar}: ${gente.toLocaleString('es')} personas`,640,40,32,'#ffd23f');
+  if(player.getPlayerState()!==1){txt('Si no suena, pulsa ▶ en el video',640,95,40,'#ffd23f');return;}
+  sh.t+=dt;sh.cambio-=dt;
+  if(sh.cambio<=0){const op=Object.keys(RETOS).filter(r=>r!==sh.reto);sh.reto=op[Math.floor(Math.random()*op.length)];sh.cambio=sh.reto==='canta'?12:7;sh.gracia=1.5;sh.j.con.send({msg:RETOS[sh.reto],vibra:1});}
+  sh.gracia=Math.max(0,(sh.gracia||0)-dt);
+  const crudo=Date.now()-sh.j.visto<900?sh.j.v:0;
+  const v=sh.voz=Math.max(crudo,(sh.voz||0)*Math.pow(.15,dt));
+  const bien={canta:v>.06,grito:v>.18,manos:Date.now()-sh.j.toque<700,silencio:v<.07}[sh.reto];
+  if(!sh.gracia){sh.total+=dt;if(bien)sh.ok+=dt;sh.animo=Math.max(0,Math.min(100,sh.animo+(bien?12:-9)*dt));}
+  txt(RETOS[sh.reto],640,90,40);
+  txt(bien?'🔥 ¡Eso es!':sh.animo<35?'🍅 ¡Te van a tirar tomates!':'👀 El público espera',640,125,28);
+  x.fillStyle='#fff3';x.fillRect(30,60,220,16);x.fillStyle='#ff3d8b';x.fillRect(30,60,sh.animo*2.2,16);
+  x.fillStyle='#43e0ff';x.fillRect(30,85,Math.min(1,v*4)*220,10);
+  txt(`${Math.max(0,Math.ceil(90-sh.t))} s`,1200,75,34);
+  if(sh.t>=90)fin();
+ }
+ function fin(){
+  const {j,ok,total}=show,pts=total?Math.round(100*ok/total):0,gana=pts>=50;
+  const fans=Math.round(NIVELES[j.nivel][1]*pts/100);j.fans+=fans;j.plata+=fans*10;
+  if(gana&&j.nivel<NIVELES.length-1)j.nivel++;
+  show=null;j.video='';player.stopVideo();volver();lista();
+  const m=`${j.nombre}: ${pts} puntos, +${fans} fans. ${gana?'¡Subes a '+NIVELES[j.nivel][0]+'!':'Repite escenario'}`;
+  $('info').textContent=m;j.con.send({msg:m,vibra:1});
+ }
+ requestAnimationFrame(dibujar);
+}
+
+function celular(){
+ app.innerHTML=`<h1>Gira Mundial</h1><input id="n" maxlength="14" placeholder="Tu nombre artístico"><br><button id="e">Entrar y activar micrófono</button><h2 id="m"></h2><div id="p" hidden><a href="https://www.youtube.com/results?search_query=bad+bunny+karaoke" target="_blank">Buscar Bad Bunny</a><a href="https://www.youtube.com/results?search_query=feid+karaoke" target="_blank">Buscar Feid</a><br><input id="u" placeholder="Pega el enlace de YouTube"><button id="s">Enviar canción</button><br><button id="manos">🙌 MANOS ARRIBA</button></div>`;
+ const di=t=>$('m').textContent=t;
+ $('e').onclick=async()=>{
+  const nombre=$('n').value.trim();if(!nombre)return di('Escribe tu nombre');
+  const ac=new AudioContext();let stream;
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:false,autoGainControl:true}});}
+  catch(e){return di('Debes permitir el micrófono');}
+  ac.resume();$('e').hidden=$('n').hidden=true;di('Conectando…');
+  navigator.wakeLock?.request('screen').catch(()=>{});
+  const an=ac.createAnalyser();an.fftSize=2048;ac.createMediaStreamSource(stream).connect(an);
+  const buf=new Float32Array(2048),peer=new Peer();
+  peer.on('error',()=>di('No encontré la tele. Recarga y vuelve a escanear.'));
+  peer.on('open',()=>{
+   const con=peer.connect(PRE+sala);
+   con.on('open',()=>{con.send({nombre});di('Listo, '+nombre+'. Elige tu canción');$('p').hidden=false;
+    setInterval(()=>{an.getFloatTimeDomainData(buf);let e=0;for(const a of buf)e+=a*a;con.send({v:Math.sqrt(e/buf.length)});},100);
+    $('s').onclick=()=>{const id=$('u').value.match(/(?:v=|youtu\.be\/|shorts\/|live\/)([\w-]{11})/);if(!id)return di('Ese no parece un enlace de YouTube');con.send({video:id[1]});$('u').value='';di('¡Canción enviada! Mira la tele');};
+    $('manos').onclick=()=>con.send({toque:1});
+   });
+   con.on('data',d=>{di(d.msg);if(d.vibra)navigator.vibrate?.(300);});
+   con.on('close',()=>di('Se cerró la sala'));
+  });
+ };
+}
+</script></body></html>
